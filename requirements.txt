@@ -1,0 +1,4 @@
+# allay8.py 本身只用标准库，无需安装任何东西。
+# 只有 host / ll 命令需要 PyInstaller 来生成宿主 bootloader。
+# 注意：运行 allay8.py 的解释器必须是 CPython 3.14。
+pyinstaller>=6.0
