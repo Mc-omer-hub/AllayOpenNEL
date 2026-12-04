@@ -218,7 +218,7 @@ CArchive   base 0x3F6400，423 条目，pyvers 314
 ## 九、下载
 
 直接下载产物：https://github.com/Mc-omer-hub/AllayOpenNEL/releases/download/exe/AllayOpenNEL.exe
-https://github.com/Mc-omer-hub/AllayOpenNEL/releases/download/exe/default.7z【原exe】
+https://github.com/Mc-omer-hub/AllayOpenNEL/releases/download/exe/default.7z    【原exe】
 
 ## 十、声明
 
