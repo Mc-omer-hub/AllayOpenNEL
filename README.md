@@ -5,11 +5,11 @@
 针对 `AllayOpenNEL.exe`（107,451,051 字节，SHA-256 `8CFD3656…22B38F`）。
 外层 Themida，内层 PyInstaller 6.x onefile，业务逻辑是 Python 3.14 字节码。
 
-工具做四件事：**解包** → **生成宿主** → **脱壳重组** → **打补丁**，产物是 98.8 MB 的单文件 exe，不依赖任何网络服务。
+产物是 98.8 MB 的单文件 exe，不依赖任何网络服务。
 
 ---
 
-## 一、这个样本的结构
+## 一、样本结构
 
 ```
 AllayOpenNEL.exe
@@ -23,25 +23,18 @@ AllayOpenNEL.exe
     └── PYZ.pyz  766 个模块，其中 opennel* 68 个
 ```
 
-Themida 的三条硬指标：入口落在 `.boot`、`.themida` 的 `RawSize = 0`、`IAT` 目录 `RVA = 0`。没有 TLS 回调，也没有 WinLicense 授权模块（搜不到 `WinsL:ce` / `LSoftwar:eN:mp`，资源里没有授权对话框）——是纯 Themida。
-
-CArchive 的 cookie 是 88 字节（`MEI` magic + 4 个 u32 大端 + 64 字节 DLL 名），TOC 条目 16 字节头 + 8 字节对齐，第 16 字节是压缩标志、第 17 字节是 typecode。
-
 ---
 
-## 二、为什么必须脱壳
+## 二、脱壳
 
-先做两轮实验，结论很干脆：
+两轮实验：
 
 | 实验 | 文件大小 | PE 映像 | TOC/cookie | 改动范围 | 结果 |
 |---|---|---|---|---|---|
 | 变长替换 PYZ | 变 | 不变 | 变 | PYZ 区 | `File corrupted!` |
 | **等长替换 PYZ**（补零到原始长度） | **不变** | **逐字节相同** | **逐字节相同** | 仅 PYZ 内容 3.02% | **仍 `File corrupted!`** |
 
-**Themida 校验的是整个文件的哈希**，不是"映像 + 文件大小"。所以任何字节不同都会被拒——改 CArchive 这条路彻底封死。
-
-那脱壳呢？先看内存里能不能直接 dump 出原始代码：
-
+dump:
 | 区段 | 磁盘熵 | 内存熵 | 说明 |
 |---|---|---|---|
 | `.text` | 7.98 | 6.47 | 有解密 |
@@ -49,8 +42,8 @@ CArchive 的 cookie 是 88 字节（`MEI` magic + 4 个 u32 大端 + 64 字节 D
 | `.themida` | 0.00 (RawSize=0) | 6.16 | 运行时填充 |
 | `.boot` | 7.97 | **7.97** | 磁盘态等于内存态，自解密执行 |
 
-内存里 PE 头完好、节区表完整，看着可以 dump。但用 `SuspendThread` + `GetThreadContext` 做 RIP 采样后发现：
 
+但：
 - 6.23 秒内 16 万次采样：`{'boot': 40, 'system': 120132, 'themida': 39828}`，`.text` 命中 **0**
 - 8.00 秒首个 `.text` RIP = `0x14000B75E`，落进 `.pdata` 的 `0x14000B690-0x14000BB73`——反汇编出来是 **LZMA range decoder**，不是 bootloader
 - 14.8 秒 `%TEMP%\_MEI*` 已创建（bootloader 正在解包），但 `.text` 里被执行过的 14 个地址**全部**落在 `0x14000AE41-0x14000BA9A` 那一片，仍是壳的 LZMA
@@ -93,7 +86,7 @@ cookie.pkg_len 改写为 CArchive 自身长度（相对文件尾）
 
 ## 四、补丁内容
 
-8.0.0 的授权链其实已经被作者下放到本地了——`LoginView._try_login` 直接构造一个永久会话，**不请求云端账号接口**：
+8.0.0 的授权链其实已经被原作者下放到本地了——`LoginView._try_login` 直接构造一个永久会话，**不请求云端账号接口**：
 
 ```python
 FIXED_ACCOUNT  = 'bilibilihfzallaynel'
@@ -113,7 +106,7 @@ GET https://opennelgy-eqwfdsagewrq321.netlify.app/   # base64 + XOR(key) 混淆
 → {"sgy": "T"}  →  ('allowed', '公益运行中')          # 不是 T 就 denied
 ```
 
-所以补丁只有一句话：
+所以：
 
 ```python
 def fetch_gate():
@@ -135,14 +128,6 @@ def fetch_gate():
 | `ui.pages` | `HomePage._on_notice` | 不被远端公告覆盖 |
 | `ui.pages` | `HomePage._load_notice` | 不请求网络公告 |
 | `ui.widgets` | `embedded_about` | 「关于」弹窗重写，去掉作者/鸣谢/B站主页 |
-
-效果：
-
-```
-登录页  ：账号密码随便填 → 点「登录」→ 进主界面
-授权状态：已激活    到期时间：2100-01-01 08:00:00    剩余：26690 天
-主页面  ：Mc_comer 已经完成破解 ／ 本地授权已解除 · 无需网络 · 任意账号可登录
-```
 
 ---
 
@@ -198,7 +183,6 @@ AllayUnpack-8.0.0/
 ├── allay8.py        # 全部逻辑（解析 / 脱壳 / 补丁 / 回写）
 ├── host_stub.py     # 生成宿主用的最小入口，本身不做任何事
 ├── README.md
-├── LICENSE
 └── requirements.txt
 ```
 
@@ -231,8 +215,13 @@ CArchive   base 0x3F6400，423 条目，pyvers 314
 
 ---
 
-## 九、声明
+## 九、下载
+
+直接下载产物：https://github.com/Mc-omer-hub/AllayOpenNEL/releases/download/exe/AllayOpenNEL.exe
+https://github.com/Mc-omer-hub/AllayOpenNEL/releases/download/exe/default.7z【原exe】
+
+## 十、声明
 
 本项目用于逆向工程方法研究与二进制格式学习。所涉样本、服务与商标归各自权利人所有；工具本身不包含任何原版文件，也不提供下载。
+本项目由Mc_comer 完成破解
 
-如果你在研究类似结构的 PyInstaller + Themida 样本，`allay8.py` 里的 CArchive/PYZ 解析与重组部分是通用的，改一下 patch 表即可复用。
